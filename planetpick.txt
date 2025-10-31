@@ -1,0 +1,107 @@
+import pandas as pd
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.metrics.pairwise import cosine_similarity
+import numpy as np
+
+# --- 1. Data Definition ---
+# This data structure is based on the enhanced data used in the web app
+# and converted back into a Python dictionary/Pandas DataFrame format.
+product_data = {
+    'product_id': [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+    'product_name': [
+        'Eco-Friendly Shampoo', 'Reusable Canvas Tote Bag', 'Bamboo Toothbrush (4-Pack)',
+        'Solar Power Bank Charger', 'Organic Green Tea (Loose Leaf)', 'Natural Conditioner Bar',
+        'Stainless Steel Water Bottle', 'Recycled Paper Notebook', 'Organic Cotton T-Shirt',
+        'Compostable Dish Sponges'
+    ],
+    'product_description': [
+        'Sulfate-free, vegan shampoo in a recycled bottle. Excellent for dry hair.',
+        'Durable organic cotton bag, ethically sourced. Great for grocery shopping.',
+        'Biodegradable bamboo handle toothbrush with charcoal bristles.',
+        'Portable solar panel battery charger for phones and devices. Durable and compact.',
+        'High-quality, certified organic green tea. Plastic-free packaging.',
+        'Zero-waste, sulfate-free conditioner bar. Vegan and cruelty-free. Excellent for travel.',
+        'Durable metal bottle, insulated for hot and cold drinks. Lifetime warranty.',
+        'Notebook with 100% recycled paper and biodegradable cover. Great for school or work.',
+        'Soft, ethically sourced organic cotton t-shirt. Naturally dyed, comfortable wear.',
+        'Plant-based, biodegradable kitchen sponges. Durable and scratch-free.'
+    ],
+    'eco_rating': [4.5, 4.8, 4.9, 4.2, 4.6, 4.7, 4.1, 4.3, 4.9, 4.0]
+}
+df = pd.DataFrame(product_data)
+
+# --- 2. Hybrid Recommendation Logic (ML Core) ---
+
+def get_recommendations(product_id, num_recommendations, df):
+    """
+    Generates hybrid product recommendations:
+    1. Uses TF-IDF and Cosine Similarity for semantic matching.
+    2. Sorts results primarily by Similarity, then secondarily by Eco-Rating.
+    """
+
+    # Check if the product ID exists
+    if product_id not in df['product_id'].values:
+        print(f"Error: Product ID {product_id} not found in the dataset.")
+        return pd.DataFrame()
+
+    # 1. Feature Extraction: TF-IDF Vectorization
+    # Converts product descriptions into numerical feature vectors
+    tfidf = TfidfVectorizer(stop_words='english')
+    tfidf_matrix = tfidf.fit_transform(df['product_description'])
+
+    # 2. Similarity Calculation: Cosine Similarity
+    # Calculates the similarity score between every product pair
+    cosine_sim = cosine_similarity(tfidf_matrix, tfidf_matrix)
+
+    # Get the index of the product that matches the input ID
+    idx = df[df['product_id'] == product_id].index[0]
+
+    # Get pairwise similarity scores for the base product
+    sim_scores = list(enumerate(cosine_sim[idx]))
+
+    # 3. Hybrid Sorting Logic
+    # Sort primarily by similarity score (x[1]) and secondarily by eco_rating (df.iloc[x[0]]['eco_rating'])
+    sim_scores.sort(key=lambda x: (x[1], df.iloc[x[0]]['eco_rating']), reverse=True)
+
+    # Get the top N indices (excluding the input product itself, hence starting from index 1)
+    # The first index (0) is always the base product with 100% similarity to itself.
+    top_indices = [i[0] for i in sim_scores[1:num_recommendations + 1]]
+
+    # Prepare the final output DataFrame with recommendations
+    recommended_products = df.iloc[top_indices].copy()
+
+    # Optionally add the similarity score to the output for Explainable AI (XAI)
+    similarity_scores = [i[1] for i in sim_scores[1:num_recommendations + 1]]
+    recommended_products['similarity_score'] = similarity_scores
+
+    return recommended_products.reset_index(drop=True)
+
+# --- 3. Example Execution (Suitable for Colab/Jupyter Notebook) ---
+
+# --- Configuration ---
+# You can change these values in Google Colab to test different products
+BASE_PRODUCT_ID = 1
+NUM_RECS = 3
+# ---------------------
+
+base_product_name = df[df['product_id'] == BASE_PRODUCT_ID]['product_name'].iloc[0]
+
+print("=" * 60)
+print("   AI GREEN PRODUCT RECOMMENDER SYSTEM (PYTHON ML)")
+print("=" * 60)
+print(f"BASE PRODUCT SELECTED: {base_product_name} (ID: {BASE_PRODUCT_ID})")
+print(f"REQUESTING TOP {NUM_RECS} HYBRID RECOMMENDATIONS...")
+print("-" * 60)
+
+recommendations = get_recommendations(BASE_PRODUCT_ID, NUM_RECS, df)
+
+if not recommendations.empty:
+    # Format the similarity score as a percentage for better readability
+    recommendations['similarity_score'] = (recommendations['similarity_score'] * 100).round(1).astype(str) + '%'
+
+    # Display the final recommended products table
+    print("Top Recommended Sustainable Products:")
+    # Selecting key columns for clear output in a notebook environment
+    print(recommendations[['product_id', 'product_name', 'eco_rating', 'similarity_score']])
+
+print("\n" + "=" * 60)
